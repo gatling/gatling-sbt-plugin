@@ -49,10 +49,10 @@ private[gatling] object ForkedProcess {
       err: OutputStream,
       stopTimeout: FiniteDuration = DefaultStopTimeout
   ): Int = {
-    val builder = new ProcessBuilder(command.asJava).directory(workingDirectory)
+    // The process reads sbt's standard input: gatling-browser's recorder stops on Enter
+    val builder = new ProcessBuilder(command.asJava).directory(workingDirectory).redirectInput(ProcessBuilder.Redirect.INHERIT)
     builder.environment().putAll(environment.asJava)
     val process = builder.start()
-    process.getOutputStream.close()
     val copies = List(copy(process.getInputStream, out), copy(process.getErrorStream, err))
 
     // Ctrl+C in batch mode can stop sbt's JVM: its shutdown waits for the process, so that the process's last output still shows
