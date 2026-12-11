@@ -23,6 +23,7 @@ import scala.jdk.CollectionConverters._
 import io.gatling.plugin.GatlingConstants
 import io.gatling.sbt.Compat
 import io.gatling.sbt.GatlingKeys._
+import io.gatling.sbt.utils.{ ForkedProcess, StartBrowserRecorderUtils }
 import io.gatling.sbt.utils.ReportUtils._
 import io.gatling.sbt.utils.StartRecorderUtils.{ addOptionIfNecessary, addPackageIfNecessary, optionsParser, toShortOptionAndValue }
 import io.gatling.shared.cli.RecorderCliOptions
@@ -47,6 +48,39 @@ object OssSettings {
     val classpathElements = Compat.toFiles((parent / dependencyClasspath).value, fileConverter.value) :+ (config / resourceDirectory).value
     val classpath = buildClassPathArgument(classpathElements)
     fork(forkOptionsWithRunJVMOptions(classpath), allArgs)
+  }
+
+  private def browserRecorderRunner(config: Configuration, parent: Configuration): Def.Initialize[InputTask[Unit]] = Def.inputTask {
+    val args = StartBrowserRecorderUtils.withProject(StartBrowserRecorderUtils.argumentsParser.parsed, baseDirectory.value)
+    val logger = streams.value.log
+    val classpathElements = Compat.toFiles((parent / dependencyClasspath).value, fileConverter.value) :+ (config / resourceDirectory).value
+    val javaHomeDirectory = (config / javaHome).value
+    val workingDirectory = baseDirectory.value
+    val currentState = state.value
+    val clientSide = Compat.clientSideRun.value
+
+    if (!StartBrowserRecorderUtils.isRecorderOnClasspath(classpathElements)) {
+      logger.error(StartBrowserRecorderUtils.missingRecorderMessage(parent.name))
+      throw ErrorAlreadyLoggedException
+    }
+
+    val ranOnClient =
+      Compat.runOnClient(currentState, clientSide, StartBrowserRecorderUtils.MainClass, classpathElements, args, javaHomeDirectory, workingDirectory)
+    if (!ranOnClient) {
+      val java = javaHomeDirectory.fold("java")(home => (home / "bin" / "java").getPath)
+      val exitCode = ForkedProcess.run(
+        command = java +: StartBrowserRecorderUtils.MainClass +: args,
+        // The classpath can be longer than the longest command line on Windows
+        environment = Map("CLASSPATH" -> classpathElements.mkString(File.pathSeparator)),
+        workingDirectory = workingDirectory,
+        out = System.out,
+        err = System.err
+      )
+      if (exitCode != 0) {
+        logger.error(s"gatling-browser's recorder failed with exit code $exitCode, see its output above")
+        throw ErrorAlreadyLoggedException
+      }
+    }
   }
 
   private def cleanReports(folder: File): Unit = IO.delete(folder)
@@ -86,6 +120,7 @@ object OssSettings {
 
   def settings(config: Configuration, parent: Configuration) = Seq(
     config / startRecorder := recorderRunner(config, parent).evaluated,
+    config / startBrowserRecorder := browserRecorderRunner(config, parent).evaluated,
     // `clean` deletes report folders as a side effect and must not be memoised by sbt 2.x's task cache
     // (otherwise a second config's clean can reuse the first's cached result and skip the deletion).
     config / clean := Compat.uncached(cleanReports((config / target).value)),

@@ -59,4 +59,23 @@ private[gatling] object Compat {
    */
   def uncached[A](task: A): A =
     task
+
+  /**
+   * sbt 1.x's `sbt` script doesn't use the thin client by default: the server runs the processes.
+   */
+  val clientSideRun: Def.Initialize[Boolean] = Def.setting(false)
+
+  /**
+   * sbt 1.x never hands a run to the thin client: always false.
+   */
+  def runOnClient(
+      state: State,
+      clientSide: Boolean,
+      mainClass: String,
+      classpath: Seq[File],
+      args: Seq[String],
+      javaHome: Option[File],
+      workingDirectory: File
+  ): Boolean =
+    false
 }

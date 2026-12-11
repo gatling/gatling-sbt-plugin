@@ -29,6 +29,7 @@ object GatlingKeys {
 
   // OSS Tasks
   val startRecorder = inputKey[Unit]("Start Gatling's Recorder")
+  val startBrowserRecorder = inputKey[Unit]("Start gatling-browser's recorder, with its arguments, e.g. --url https://example.com --name Example")
   val generateReport = inputKey[Unit]("Generate report for a specific simulation")
 
   // Enterprise Settings

@@ -1,0 +1,28 @@
+# A stand-in for gatling-browser's recorder (src/main/java) writes the arguments it receives in target/browser-recorder-args.txt.
+# In checkArgs, `{base}` is the project's directory, and `_` a space.
+
+# The user's arguments are passed as typed (quoted ones unquoted), then the project's directory
+> Gatling / startBrowserRecorder --url https://shop.example.com --name Shop --mask "Order #123"
+> checkArgs --url https://shop.example.com --name Shop --mask Order_#123 --project {base}
+
+# Running the same command again runs the recorder again (no task cache on sbt 2)
+$ delete target/browser-recorder-args.txt
+> Gatling / startBrowserRecorder --url https://shop.example.com --name Shop --mask "Order #123"
+> checkArgs --url https://shop.example.com --name Shop --mask Order_#123 --project {base}
+
+# The project's directory doesn't override the user's
+> Gatling / startBrowserRecorder --name Shop --list-steps --project /elsewhere
+> checkArgs --name Shop --list-steps --project /elsewhere
+
+# Also in the GatlingIt configuration
+> GatlingIt / startBrowserRecorder --name ItShop --repair
+> checkArgs --name ItShop --repair --project {base}
+
+# A recorder failure (non-zero exit code) fails the task
+-> Gatling / startBrowserRecorder --name Fail
+
+# Without the recorder on the classpath, the task fails before forking
+$ delete src/main/java/io/gatling/browser/recorder/BrowserRecorder.java
+$ delete target/browser-recorder-args.txt
+-> Gatling / startBrowserRecorder --name Shop
+$ absent target/browser-recorder-args.txt

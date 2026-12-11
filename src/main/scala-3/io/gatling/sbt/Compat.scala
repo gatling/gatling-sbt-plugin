@@ -19,7 +19,9 @@ package io.gatling.sbt
 import java.io.File
 
 import sbt.*
+import sbt.internal.worker.{ ClientJobParams, FilePath, JvmRunInfo, RunInfo }
 import sbt.plugins.JUnitXmlReportPlugin.autoImport.testReportSettings
+import sbt.protocol.Serialization
 import xsbti.{ FileConverter, HashedVirtualFileRef }
 
 /**
@@ -63,4 +65,43 @@ private[gatling] object Compat {
    */
   inline def uncached[A](inline task: A): A =
     Def.uncached(task)
+
+  /**
+   * Whether a command from the thin client may run a main class in the client's process (`clientSide`, true by default). sbt 2.x's `sbt` script uses the thin
+   * client by default.
+   */
+  val clientSideRun: Def.Initialize[Boolean] = Keys.clientSide
+
+  /**
+   * Hands the run of ''mainClass'' to the thin client, like sbt 2.x's `run` and `runMain`, when the command comes from it and ''clientSide'' is true. The
+   * process then runs in the client's terminal: Ctrl+C sends SIGINT to it, and the client shows its output until it stops. When the server runs the process
+   * instead, the client stops to show the output of the command on Ctrl+C. Returns false when the server must run the process.
+   */
+  def runOnClient(
+      state: State,
+      clientSide: Boolean,
+      mainClass: String,
+      classpath: Seq[File],
+      args: Seq[String],
+      javaHome: Option[File],
+      workingDirectory: File
+  ): Boolean =
+    if clientSide && state.isNetworkCommand then
+      val jvmRunInfo = JvmRunInfo(
+        args = args.toVector,
+        classpath = classpath.map(file => FilePath(file.toURI, "")).toVector,
+        mainClass = mainClass,
+        // Like `run`: the client's ForkRun then gives the terminal to the process, and doesn't prefix its output with `[info]`
+        connectInput = true,
+        // Same default as sbt's own client-side run: the Java of the server
+        javaHome = javaHome.orElse(sys.props.get("java.home").map(new File(_))).map(_.toURI),
+        outputStrategy = None,
+        workingDirectory = Some(workingDirectory.toURI),
+        jvmOptions = Vector.empty,
+        environmentVariables = Map.empty
+      )
+      import sbt.internal.worker.codec.JsonProtocol.given
+      state.notifyEvent(Serialization.clientJob, ClientJobParams(RunInfo(jvm = true, jvmRunInfo = Some(jvmRunInfo), windowTitle = None)))
+      true
+    else false
 }
