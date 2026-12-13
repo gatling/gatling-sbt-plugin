@@ -54,7 +54,9 @@ private[gatling] object StartBrowserRecorderUtils {
     "--mask",
     "--viewport",
     "--think-time-cap",
-    "--api-window"
+    "--api-window",
+    "--headless",
+    "--channel"
   )
 
   /**
