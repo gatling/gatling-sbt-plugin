@@ -56,7 +56,8 @@ private[gatling] object StartBrowserRecorderUtils {
     "--think-time-cap",
     "--api-window",
     "--headless",
-    "--channel"
+    "--channel",
+    "--test-id-attribute"
   )
 
   /**
